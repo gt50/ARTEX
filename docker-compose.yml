@@ -1,5 +1,8 @@
 # Local source deployment, following RentLens and Dividend Orchard.
 # docker compose up -d --build    http://127.0.0.1:8791
+# The third-party images are built here FROM the upstream image with its distro's security
+# updates applied, since the published images lag them. Refresh them now and then with
+#   docker compose build --pull --no-cache postgres && docker compose up -d
 services:
   storage-init:
     image: busybox:1.37.0
@@ -14,7 +17,11 @@ services:
       - authdata:/auth
     restart: "no"
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine plus the Alpine security updates the published image lags. Refresh: top of file.
+    build:
+      dockerfile_inline: |
+        FROM postgres:16-alpine
+        RUN apk upgrade --no-cache
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-artex}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
