@@ -42,7 +42,11 @@ ENV npm_config_registry=$NPM_REGISTRY
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 #Commonly used tools: ripgrep/curl/vim, plus a batch of recon spare parts (add or delete as needed).
 #Node installs 22.x from NodeSource: the apt nodejs that comes with bookworm is 18, and Playwright requires >=20.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+#The upgrade picks up Debian security fixes newer than the base image (PAM, zstd and so on),
+#and pip is upgraded because the base image's copy carries advisories.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && pip install --no-cache-dir --upgrade pip==26.3 \
+    && apt-get install -y --no-install-recommends \
       ca-certificates ripgrep curl wget vim git jq unzip \
       dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
@@ -53,7 +57,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 #@playwright/cli: Provide playwright-cli. After installation, use --help to verify that it is executable.
 #Then install playwright (which provides browser management). After installation, use --with-deps to preset chromium and its system dependencies.
 #In this way, the MCP/CLI in the container is available for the first time, and the browser is no longer downloaded from the Internet.
-RUN npm install -g @playwright/mcp@0.0.83 @playwright/cli@0.1.22 playwright@1.64.0 \
+#npm itself is upgraded first: the copy NodeSource ships carries advisories in its bundled packages,
+#and ARTEX runs npx at runtime, so it stays in the image.
+RUN npm install -g npm@11.21.3 \
+    && npm install -g @playwright/mcp@0.0.83 @playwright/cli@0.1.22 playwright@1.64.0 \
     && playwright-cli --help \
     && playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*
