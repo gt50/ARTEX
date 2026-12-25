@@ -18,9 +18,16 @@ services:
     restart: "no"
   postgres:
     # postgres:16-alpine plus the Alpine security updates the published image lags. Refresh: top of file.
+    # The image's gosu (the entrypoint's switch to the postgres user) was built with an old Go, so it is rebuilt
+    # from the same release with a current one.
     build:
       dockerfile_inline: |
+        FROM golang:1.27.5-trixie AS gosu
+        RUN git clone -q --depth 1 --branch 1.20 https://github.com/tianon/gosu /src && cd /src \
+            && go get golang.org/x/sys@v0.44.0 github.com/moby/sys/user@v0.4.1 && go mod tidy \
+            && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /gosu .
         FROM postgres:16-alpine
+        COPY --from=gosu /gosu /usr/local/bin/gosu
         RUN apk upgrade --no-cache
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-artex}
