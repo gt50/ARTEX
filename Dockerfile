@@ -21,7 +21,7 @@ COPY web/ ./
 RUN NEXT_EXPORT=1 npm run build:static
 
 ########## Phase 2: Go backend (embedded frontend, static compilation) ##########
-FROM golang:1.26.11-bookworm AS gobuild
+FROM golang:1.26.12-bookworm AS gobuild
 ARG TARGETARCH
 ARG GOPROXY=https://proxy.golang.org,direct
 WORKDIR /src
@@ -59,7 +59,15 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
 #In this way, the MCP/CLI in the container is available for the first time, and the browser is no longer downloaded from the Internet.
 #npm itself is upgraded first: the copy NodeSource ships carries advisories in its bundled packages,
 #and ARTEX runs npx at runtime, so it stays in the image.
+#Even the latest npm bundles some packages behind their security fixes, so those are replaced in place.
+#tar stays on 7.x: tar 8 changed the extract API, and npm installs fail with it.
 RUN npm install -g npm@11.21.3 \
+    && mkdir /tmp/npmfix && cd /tmp/npmfix \
+    && npm install --no-audit --no-fund --ignore-scripts tar@7.5.24 glob@14.0.9 minimatch@11.0.23 postcss-selector-parser@7.1.8 \
+    && bundled="$(npm root -g)/npm/node_modules" \
+    && for p in node_modules/[!@]* node_modules/@*/*; do n="${p#node_modules/}" \
+         && rm -rf "$bundled/$n" && mkdir -p "$(dirname "$bundled/$n")" && cp -r "$p" "$bundled/$n" || exit 1; done \
+    && cd / && rm -rf /tmp/npmfix \
     && npm install -g @playwright/mcp@0.0.83 @playwright/cli@0.1.22 playwright@1.64.0 \
     && playwright-cli --help \
     && playwright install --with-deps chromium \
